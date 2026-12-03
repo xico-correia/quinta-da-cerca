@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% block title %}Início · Quinta da Cerca{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Semana de {{ inicio_semana|dia_curto }} a {{ fim_semana|dia_curto }}</div>
+      <h1 class="page-title">{{ saudacao }}</h1>
+      <p class="page-sub">Horas, pagamentos e stocks num relance.</p>
+    </div>
+    <div class="page-actions">
+      <a class="btn btn-outline" href="{{ url_for('relatorio_semanal') }}"><i class="fas fa-calendar-week"></i> Ver semana</a>
+      <a class="btn btn-primary btn-lg" href="{{ url_for('registrar_horas') }}"><i class="fas fa-plus"></i> Registar horas</a>
+    </div>
+  </div>
+
+  {% if alertas_stock %}
+  <div class="callout mb-section">
+    <i class="fas fa-triangle-exclamation"></i>
+    <div class="flex-grow-1">
+      <strong>{{ alertas_stock|length }} produto{{ 's' if alertas_stock|length != 1 }} com stock baixo:</strong>
+      {% for p in alertas_stock %}{{ p.nome }} ({{ p.quantidade_atual|qtd }} {{ p.unidade }}){{ ', ' if not loop.last }}{% endfor %}
+    </div>
+    <a href="{{ url_for('stocks') }}" class="btn btn-sm btn-outline">Gerir stock</a>
+  </div>
+  {% endif %}
+
+  <div class="grid grid-kpi mb-section">
+    <div class="kpi is-feature">
+      <div class="kpi-label"><i class="fas fa-clock"></i> Esta semana</div>
+      <div class="kpi-value">{{ semana.valor|eur }}</div>
+      <div class="kpi-meta">{{ semana.horas|hm }} · {{ semana.pessoas }} pessoa{{ 's' if semana.pessoas != 1 }} · {{ semana.dias }} dia{{ 's' if semana.dias != 1 }}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><i class="fas fa-rotate-left"></i> Semana passada</div>
+      <div class="kpi-value">{{ semana_passada.valor|eur }}</div>
+      <div class="kpi-meta">{{ semana_passada.horas|hm }} · {{ semana_passada.pessoas }} pessoa{{ 's' if semana_passada.pessoas != 1 }}</div>
+    </div>
+    <div class="kpi {% if por_pagar %}is-warn{% endif %}">
+      <div class="kpi-label"><i class="fas fa-hand-holding-dollar"></i> Por pagar</div>
+      <div class="kpi-value">{{ total_por_pagar|eur }}</div>
+      <div class="kpi-meta">{% if por_pagar %}{{ por_pagar|length }} semana{{ 's' if por_pagar|length != 1 }} em aberto{% else %}Tudo em dia{% endif %}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><i class="fas fa-seedling"></i> Total {{ ano }}</div>
+      <div class="kpi-value">{{ total_ano|eur }}</div>
+      <div class="kpi-meta"><a href="{{ url_for('calcular_pagamentos') }}">Ver por mês</a></div>
+    </div>
+  </div>
+
+  <div class="grid grid-2">
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><i class="fas fa-hand-holding-dollar"></i> Pagamentos em aberto</h2>
+        <span class="muted small">Últimas 6 semanas</span>
+      </div>
+      {% if por_pagar %}
+        <ul class="list">
+          {% for p in por_pagar %}
+          <li class="list-row">
+            <div class="avatar berry">{{ p.nome|iniciais }}</div>
+            <div class="list-main">
+              <div class="list-title">{{ p.nome }}</div>
+              <div class="list-sub">Semana de {{ p.inicio|dia_curto }} a {{ p.fim|dia_curto }}</div>
+            </div>
+            <div class="list-end">{{ p.valor|eur }}</div>
+            <form method="POST" action="{{ url_for('marcar_pagamento') }}">
+              <input type="hidden" name="nome" value="{{ p.nome }}">
+              <input type="hidden" name="semana_inicio" value="{{ p.inicio }}">
+              <input type="hidden" name="semana_fim" value="{{ p.fim }}">
+              <input type="hidden" name="valor" value="{{ p.valor }}">
+              <input type="hidden" name="redirect_url" value="{{ url_for('index') }}">
+              <button type="submit" name="acao" value="marcar" class="btn btn-sm btn-outline" title="Marcar como pago">
+                <i class="fas fa-check"></i> Pago
+              </button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state">
+          <i class="fas fa-circle-check"></i>
+          <p>Nada por pagar. Está tudo em dia.</p>
+        </div>
+      {% endif %}
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><i class="fas fa-list"></i> Últimos registos</h2>
+      </div>
+      {% if recentes %}
+        <ul class="list">
+          {% for r in recentes %}
+          <li class="list-row">
+            <div class="avatar">{{ r.nome|iniciais }}</div>
+            <div class="list-main">
+              <div class="list-title">{{ r.nome }}</div>
+              <div class="list-sub">{{ r.data|dia_curto }} · {{ r.tempo_total_horas()|hm }}</div>
+            </div>
+            <div class="list-end">{{ r.valor_ganho()|eur }}</div>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="panel-foot"><a href="{{ url_for('registrar_horas') }}">Registar mais horas →</a></div>
+      {% else %}
+        <div class="empty-state">
+          <i class="fas fa-clock"></i>
+          <p>Ainda não há registos.</p>
+          <a class="btn btn-primary" href="{{ url_for('registrar_horas') }}">Registar horas</a>
+        </div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}

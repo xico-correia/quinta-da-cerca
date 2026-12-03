@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Colheita · Quinta da Cerca{% endblock %}
+{% block content %}
+  {% set max_kg = (meses|map(attribute='kg')|max) or 1 %}
+  {% set meses_ativos = meses|selectattr('kg', 'gt', 0)|list %}
+
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Produção de framboesa</div>
+      <h1 class="page-title">Colheita {{ ano }}</h1>
+      <p class="page-sub">Regista os kg colhidos por dia para saberes quanto custa cada kg em mão de obra.</p>
+    </div>
+    <form class="page-actions" method="GET" action="{{ url_for('colheita') }}">
+      <label for="ano" class="muted small">Ano</label>
+      <select name="ano" id="ano" class="form-select w-auto" onchange="this.form.submit()">
+        {% for a in anos %}<option value="{{ a }}" {% if a == ano %}selected{% endif %}>{{ a }}</option>{% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <div class="grid grid-kpi mb-section">
+    <div class="kpi is-feature">
+      <div class="kpi-label"><i class="fas fa-basket-shopping"></i> Total {{ ano }}</div>
+      <div class="kpi-value">{{ total_kg|qtd }} kg</div>
+      <div class="kpi-meta">{{ dias }} dia{{ 's' if dias != 1 }} de colheita</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><i class="fas fa-calendar-week"></i> Esta semana</div>
+      <div class="kpi-value">{{ kg_semana|qtd }} kg</div>
+      <div class="kpi-meta">Desde segunda-feira</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><i class="fas fa-chart-line"></i> Média por dia</div>
+      <div class="kpi-value">{{ media_dia|qtd }} kg</div>
+      <div class="kpi-meta">Nos dias com colheita</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label"><i class="fas fa-euro-sign"></i> Mão de obra por kg</div>
+      <div class="kpi-value">{% if custo_kg_ano %}{{ custo_kg_ano|eur }}{% else %}–{% endif %}</div>
+      <div class="kpi-meta">Horas pagas nos meses com colheita ÷ kg</div>
+    </div>
+  </div>
+
+  <div class="grid grid-side mb-section">
+    <section class="panel">
+      <div class="panel-head"><h2 class="panel-title"><i class="fas fa-plus"></i> Registar colheita</h2></div>
+      <form class="panel-body" method="POST" action="{{ url_for('colheita') }}" id="formColheita">
+        <div class="form-group">
+          <label for="data" class="form-label">Data</label>
+          <input type="date" class="form-control" id="data" name="data" value="{{ hoje.isoformat() }}" required>
+        </div>
+        <div class="form-group">
+          <label for="kg" class="form-label">Quilos colhidos</label>
+          <div class="input-group">
+            <input type="text" inputmode="decimal" class="form-control form-control-lg" id="kg" name="kg" placeholder="Ex: 42,5" required autocomplete="off">
+            <span class="input-group-text">kg</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="local" class="form-label">Local <span class="muted fw-normal">(opcional)</span></label>
+          <input type="text" class="form-control" id="local" name="local" list="listaLocais" placeholder="Ex: Estufa 1" autocomplete="off">
+          <datalist id="listaLocais">{% for l in locais %}<option value="{{ l }}">{% endfor %}</datalist>
+          {% if locais %}
+          <div class="chips mt-2" id="chipsLocais">
+            {% for l in locais %}<button type="button" class="chip" data-local="{{ l }}">{{ l }}</button>{% endfor %}
+          </div>
+          {% endif %}
+        </div>
+        <div class="form-group">
+          <label for="observacao" class="form-label">Nota <span class="muted fw-normal">(opcional)</span></label>
+          <input type="text" class="form-control" id="observacao" name="observacao" maxlength="200" placeholder="Ex: calibre pequeno, chuva de manhã">
+        </div>
+        <div class="form-group">
+          <button type="submit" class="btn btn-primary btn-lg w-100"><i class="fas fa-check"></i> Guardar colheita</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><i class="fas fa-chart-column"></i> Kg por mês</h2>
+        {% if por_local|length > 1 %}
+          <span class="muted small">{% for l, kg in por_local %}{{ l }}: {{ kg|qtd }} kg{{ ' · ' if not loop.last }}{% endfor %}</span>
+        {% endif %}
+      </div>
+      <div class="panel-body">
+        <div class="bars">
+          {% for m in meses %}
+            <div class="bar" title="{{ m.mes }}: {{ m.kg|qtd }} kg">
+              {% if m.kg > 0 %}<span class="bar-val">{{ m.kg|round|int }}</span>{% endif %}
+              <div class="bar-fill {% if m.kg == 0 %}is-zero{% endif %}" style="height: {{ (m.kg / max_kg * 100)|round(1) if m.kg > 0 else 1 }}%; {% if m.kg > 0 %}background: var(--berry){% endif %}"></div>
+              <span class="bar-label">{{ m.mes[:3] }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% if meses_ativos %}
+      <div class="table-responsive">
+        <table class="table">
+          <thead><tr><th>Mês</th><th class="text-end">Colhido</th><th class="text-end">Mão de obra</th><th class="text-end">Por kg</th></tr></thead>
+          <tbody>
+            {% for m in meses_ativos %}
+              <tr>
+                <td class="fw-semibold">{{ m.mes }}</td>
+                <td class="text-end">{{ m.kg|qtd }} kg</td>
+                <td class="text-end">{{ m.custo|eur }}</td>
+                <td class="text-end fw-semibold">{{ m.custo_kg|eur }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title"><i class="fas fa-list"></i> Registos de {{ ano }}</h2>
+      {% if n_colheitas > colheitas|length %}<span class="muted small">Últimos {{ colheitas|length }} de {{ n_colheitas }}</span>{% endif %}
+    </div>
+    {% if colheitas %}
+      <ul class="list">
+        {% for c in colheitas %}
+        <li class="list-row">
+          <div class="avatar berry"><i class="fas fa-seedling"></i></div>
+          <div class="list-main">
+            <div class="list-title">{{ c.data.strftime('%d/%m/%Y') }}{% if c.local %} · {{ c.local }}{% endif %}</div>
+            {% if c.observacao %}<div class="list-sub">{{ c.observacao }}</div>{% endif %}
+          </div>
+          <div class="list-end">{{ c.kg|qtd }} kg</div>
+          <form method="POST" action="{{ url_for('eliminar_colheita', id=c.id) }}">
+            <button type="submit" class="btn-icon danger" title="Apagar"
+                    onclick="return confirm('Apagar a colheita de {{ c.kg|qtd }} kg em {{ c.data.strftime('%d/%m/%Y') }}?')">
+              <i class="fas fa-trash-can"></i>
+            </button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <div class="empty-state">
+        <i class="fas fa-seedling"></i>
+        <p>Ainda não há colheitas registadas em {{ ano }}.</p>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const local = document.getElementById('local');
+  document.querySelectorAll('#chipsLocais .chip').forEach(c => c.addEventListener('click', () => {
+    local.value = local.value === c.dataset.local ? '' : c.dataset.local;
+    document.querySelectorAll('#chipsLocais .chip').forEach(o => o.classList.toggle('is-on', o.dataset.local === local.value));
+  }));
+</script>
+{% endblock %}

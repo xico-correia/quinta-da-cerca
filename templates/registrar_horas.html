@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% block title %}Registar horas · Quinta da Cerca{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Trabalho diário</div>
+      <h1 class="page-title">Registar horas</h1>
+      <p class="page-sub">Escolhe uma pessoa ou a equipa toda: as mesmas horas ficam registadas para todos.</p>
+    </div>
+  </div>
+
+  <div class="grid grid-side">
+    <section class="panel">
+      <div class="panel-head"><h2 class="panel-title"><i class="fas fa-plus"></i> Novo registo</h2></div>
+      <form class="panel-body" method="POST" action="{{ url_for('registrar_horas') }}" id="formRegisto">
+        <div class="form-group">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <label class="form-label mb-0">Quem trabalhou</label>
+            <span class="small muted" id="contagem">Ninguém escolhido</span>
+          </div>
+
+          {% if equipa_ultimo_dia %}
+          <div class="d-flex gap-2 flex-wrap mb-2">
+            <button type="button" class="btn btn-sm btn-outline" id="btnEquipa"
+                    data-nomes='{{ equipa_ultimo_dia|tojson }}'>
+              <i class="fas fa-users"></i> Equipa de {{ ultimo_dia|dia_curto }} ({{ equipa_ultimo_dia|length }})
+            </button>
+            <button type="button" class="btn btn-sm btn-outline" id="btnLimpar">Limpar</button>
+          </div>
+          {% endif %}
+
+          <div class="chips" id="chipsNomes">
+            {% for n in nomes_recentes %}
+              <label class="chip"><input type="checkbox" name="nomes" value="{{ n }}" hidden>{{ n }}</label>
+            {% endfor %}
+          </div>
+
+          <div class="input-group mt-2">
+            <input type="text" class="form-control" id="novoNome" name="nome" list="listaNomes" autocomplete="off"
+                   placeholder="{{ 'Outra pessoa…' if nomes_recentes else 'Nome' }}">
+            <button type="button" class="btn btn-outline" id="btnAdicionar" style="border-radius:0 var(--radius-sm) var(--radius-sm) 0">
+              <i class="fas fa-plus"></i>
+            </button>
+          </div>
+          <datalist id="listaNomes">
+            {% for n in todos_nomes %}<option value="{{ n }}">{% endfor %}
+          </datalist>
+        </div>
+
+        <div class="form-group">
+          <label for="data" class="form-label">Data</label>
+          <input type="date" class="form-control" id="data" name="data" required>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Tempo (por pessoa)</label>
+          <div class="chips mb-2" id="chipsTempo">
+            {% for h in [2, 3, 4, 6, 8] %}
+              <button type="button" class="chip" data-horas="{{ h }}">{{ h }}h</button>
+            {% endfor %}
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <div class="input-group">
+                <input type="number" class="form-control" id="horas" name="horas" min="0" max="24" value="0" required>
+                <span class="input-group-text">h</span>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="input-group">
+                <input type="number" class="form-control" id="minutos" name="minutos" min="0" max="59" step="5" value="0" required>
+                <span class="input-group-text">min</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="preview-box">
+            <span id="previewTexto">A receber <small class="opacity-75">({{ '%.2f'|format(taxa_atual)|replace('.', ',') }} €/h)</small></span>
+            <strong id="previewValor">0,00 €</strong>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <button type="submit" class="btn btn-primary btn-lg w-100" id="btnGuardar"><i class="fas fa-check"></i> <span>Guardar registo</span></button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><i class="fas fa-list"></i> Registos recentes</h2>
+        <a href="{{ url_for('relatorio_semanal') }}" class="btn btn-sm btn-outline">Ver semana</a>
+      </div>
+      {% if registros %}
+        <ul class="list">
+          {% for registro in registros %}
+          <li class="list-row">
+            <div class="avatar">{{ registro.nome|iniciais }}</div>
+            <div class="list-main">
+              <div class="list-title">{{ registro.nome }}</div>
+              <div class="list-sub">{{ registro.data.strftime('%d/%m/%Y') }} · {{ registro.tempo_total_horas()|hm }}</div>
+            </div>
+            <div class="list-end">{{ registro.valor_ganho()|eur }}</div>
+            <form method="POST" action="{{ url_for('excluir', id=registro.id) }}">
+              <button type="submit" class="btn-icon danger" title="Apagar registo"
+                      onclick="return confirm('Apagar o registo de {{ registro.nome }} em {{ registro.data.strftime('%d/%m/%Y') }}?')">
+                <i class="fas fa-trash-can"></i>
+              </button>
+            </form>
+          </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <div class="empty-state"><i class="fas fa-clock"></i><p>Ainda não há registos.</p></div>
+      {% endif %}
+    </section>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const taxaPara = (ano) => ano >= 2026 ? 5 : 4.5;
+    const form = document.getElementById('formRegisto');
+    const chipsNomes = document.getElementById('chipsNomes');
+    const novoNome = document.getElementById('novoNome');
+    const data = document.getElementById('data');
+    const horas = document.getElementById('horas');
+    const minutos = document.getElementById('minutos');
+    const fmt = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' });
+
+    const d = new Date();
+    data.value = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
+    const caixas = () => Array.from(chipsNomes.querySelectorAll('input[type=checkbox]'));
+    const escolhidos = () => {
+      const lista = caixas().filter(c => c.checked).map(c => c.value);
+      const escrito = novoNome.value.trim();
+      if (escrito && !lista.includes(escrito)) lista.push(escrito);
+      return lista;
+    };
+
+    function adicionarNome(nome, marcar = true) {
+      nome = nome.trim();
+      if (!nome) return;
+      let caixa = caixas().find(c => c.value.toLowerCase() === nome.toLowerCase());
+      if (!caixa) {
+        const label = document.createElement('label');
+        label.className = 'chip';
+        caixa = document.createElement('input');
+        caixa.type = 'checkbox'; caixa.name = 'nomes'; caixa.value = nome; caixa.hidden = true;
+        label.append(caixa, nome);
+        chipsNomes.append(label);
+      }
+      caixa.checked = marcar;
+    }
+
+    function atualizar() {
+      caixas().forEach(c => c.parentElement.classList.toggle('is-on', c.checked));
+      const pessoas = escolhidos();
+      const n = pessoas.length;
+      const h = parseInt(horas.value || 0, 10) + parseInt(minutos.value || 0, 10) / 60;
+      const ano = parseInt((data.value || '').slice(0, 4), 10) || d.getFullYear();
+      const porPessoa = Math.round(h * taxaPara(ano) * 100) / 100;
+
+      document.getElementById('contagem').textContent =
+        n === 0 ? 'Ninguém escolhido' : n === 1 ? '1 pessoa' : `${n} pessoas`;
+      document.getElementById('previewTexto').innerHTML = n > 1
+        ? `${n} pessoas × ${fmt.format(porPessoa)}`
+        : `A receber <small class="opacity-75">(${fmt.format(taxaPara(ano)).replace(/\s?€/, '')} €/h)</small>`;
+      document.getElementById('previewValor').textContent = fmt.format(porPessoa * Math.max(n, 1));
+      document.querySelector('#btnGuardar span').textContent =
+        n > 1 ? `Guardar para ${n} pessoas` : 'Guardar registo';
+      document.querySelectorAll('#chipsTempo .chip').forEach(c =>
+        c.classList.toggle('is-on', +c.dataset.horas === +horas.value && +minutos.value === 0));
+    }
+
+    chipsNomes.addEventListener('change', atualizar);
+    document.getElementById('btnAdicionar').addEventListener('click', () => {
+      adicionarNome(novoNome.value); novoNome.value = ''; atualizar(); novoNome.focus();
+    });
+    novoNome.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); adicionarNome(novoNome.value); novoNome.value = ''; atualizar(); }
+    });
+    const btnEquipa = document.getElementById('btnEquipa');
+    if (btnEquipa) btnEquipa.addEventListener('click', () => {
+      JSON.parse(btnEquipa.dataset.nomes).forEach(n => adicionarNome(n)); atualizar();
+    });
+    const btnLimpar = document.getElementById('btnLimpar');
+    if (btnLimpar) btnLimpar.addEventListener('click', () => {
+      caixas().forEach(c => c.checked = false); novoNome.value = ''; atualizar();
+    });
+    document.querySelectorAll('#chipsTempo .chip').forEach(c => c.addEventListener('click', () => {
+      horas.value = c.dataset.horas; minutos.value = 0; atualizar();
+    }));
+    [novoNome, data, horas, minutos].forEach(el => el.addEventListener('input', atualizar));
+
+    form.addEventListener('submit', e => {
+      const pessoas = escolhidos();
+      const h = parseInt(horas.value || 0, 10) + parseInt(minutos.value || 0, 10) / 60;
+      if (pessoas.length === 0) { e.preventDefault(); alert('Escolhe pelo menos uma pessoa.'); return; }
+      if (h <= 0) { e.preventDefault(); alert('Indica o tempo trabalhado.'); return; }
+      const tempo = `${+horas.value}h${+minutos.value ? ' ' + +minutos.value + 'min' : ''}`;
+      if (pessoas.length > 1 && !confirm(`Registar ${tempo} para ${pessoas.length} pessoas?\n\n${pessoas.join(', ')}`)) e.preventDefault();
+    });
+    atualizar();
+  })();
+</script>
+{% endblock %}

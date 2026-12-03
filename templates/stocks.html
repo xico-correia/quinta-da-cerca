@@ -1,0 +1,413 @@
+{% extends "base.html" %}
+
+{% block title %}Stocks · Quinta da Cerca{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div>
+        <div class="eyebrow">Tratamentos e adubos</div>
+        <h1 class="page-title">Stocks</h1>
+        <p class="page-sub">O que há em armazém e quanto vale.</p>
+    </div>
+    <div class="page-actions">
+        <a class="btn btn-outline" href="{{ url_for('exportar_stocks_pdf') }}" target="_blank" title="Gerar PDF com o que está em stock">
+            <i class="fas fa-file-pdf"></i> PDF do stock
+        </a>
+        <button class="btn btn-outline" data-bs-toggle="modal" data-bs-target="#modalAdicionarProduto">
+            <i class="fas fa-plus"></i> Novo produto
+        </button>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalMovimento">
+            <i class="fas fa-right-left"></i> Registar movimento
+        </button>
+        <div class="dropdown">
+            <button class="btn-icon" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Mais opções">
+                <i class="fas fa-ellipsis-vertical"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><h6 class="dropdown-header">Manutenção</h6></li>
+                <li>
+                    <a class="dropdown-item text-danger" href="{{ url_for('limpar_stocks') }}" onclick="return confirm('ATENÇÃO: Isto apagará TODOS os produtos e movimentos. Tem a certeza absoluta?')">
+                        <i class="fas fa-trash-can me-2"></i> Apagar todos os stocks
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-kpi mb-section">
+    <div class="kpi is-feature">
+        <div class="kpi-label"><i class="fas fa-coins"></i> Valor em stock</div>
+        <div class="kpi-value">{{ valor_total|eur }}</div>
+        <div class="kpi-meta">{% if sem_preco %}{{ produtos|length - sem_preco }} de {{ produtos|length }} produtos com preço{% else %}Todos os produtos com preço{% endif %}</div>
+    </div>
+    <div class="kpi">
+        <div class="kpi-label"><i class="fas fa-boxes-stacked"></i> Produtos</div>
+        <div class="kpi-value">{{ produtos|length }}</div>
+        <div class="kpi-meta">{% if alertas %}{{ alertas|length }} com stock baixo{% else %}Tudo acima do mínimo{% endif %}</div>
+    </div>
+    {% if sem_preco %}
+    <div class="kpi is-warn">
+        <div class="kpi-label"><i class="fas fa-tag"></i> Sem preço</div>
+        <div class="kpi-value">{{ sem_preco }}</div>
+        <div class="kpi-meta">Não contam para o valor. Clica em <i class="fas fa-pen"></i> para pôr o preço.</div>
+    </div>
+    {% endif %}
+</div>
+
+{% if alertas %}
+<div class="callout mb-section">
+    <i class="fas fa-triangle-exclamation"></i>
+    <div>
+        <strong>Stock baixo:</strong>
+        {% for p in alertas %}{{ p.nome }} ({{ p.quantidade_atual|qtd }} {{ p.unidade }}, mínimo {{ p.quantidade_minima|qtd }}){{ ', ' if not loop.last }}{% endfor %}.
+        Chega para uma aplicação ou menos.
+    </div>
+</div>
+{% endif %}
+
+<section class="panel">
+    <div class="panel-head">
+        <h2 class="panel-title"><i class="fas fa-boxes-stacked"></i> Produtos</h2>
+        <div class="search">
+            <i class="fas fa-magnifying-glass"></i>
+            <input type="text" id="searchProduct" class="form-control" placeholder="Pesquisar produto…">
+        </div>
+    </div>
+    {% if produtos %}
+    <div class="table-responsive">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Produto</th>
+                    <th>Em stock</th>
+                    <th style="min-width:140px">Nível</th>
+                    <th class="text-end">Mínimo</th>
+                    <th class="text-end">Valor</th>
+                    <th class="text-end">Ações</th>
+                </tr>
+            </thead>
+            <tbody id="productsTableBody">
+                {% for produto in produtos %}
+                {% set baixo = produto.quantidade_atual <= produto.quantidade_minima %}
+                {% set nivel = 100 if produto.quantidade_minima <= 0 else [produto.quantidade_atual / (produto.quantidade_minima * 4) * 100, 100]|min %}
+                <tr class="product-row">
+                    <td>
+                        <div class="fw-semibold">{{ produto.nome }}</div>
+                        {% if produto.tipo_embalagem %}<div class="list-sub">{{ produto.tipo_embalagem }} de {{ produto.capacidade_embalagem|qtd }} {{ produto.unidade }}</div>{% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ produto.quantidade_atual|qtd }} {{ produto.unidade }}</div>
+                        {% if produto.capacidade_embalagem and produto.capacidade_embalagem > 0 and produto.tipo_embalagem %}
+                            <div class="list-sub">≈ {{ produto.num_embalagens|qtd }} {{ produto.tipo_embalagem|lower }}</div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="meter {% if baixo %}low{% endif %}"><span style="width: {{ [nivel, 3]|max|round(1) }}%"></span></div>
+                            {% if baixo %}<span class="pill pill-low">Baixo</span>{% endif %}
+                        </div>
+                    </td>
+                    <td class="text-end muted">{{ produto.quantidade_minima|qtd }} {{ produto.unidade }}</td>
+                    <td class="text-end">
+                        {% if produto.tem_preco %}
+                            <div class="fw-semibold">{{ produto.valor_stock|eur }}</div>
+                            <div class="list-sub">{{ produto.preco_embalagem|eur }} / {{ (produto.tipo_embalagem or 'emb.')|lower }}</div>
+                        {% else %}
+                            <button class="pill pill-warn border-0" data-bs-toggle="modal" data-bs-target="#modalEditar{{ produto.id }}" title="Pôr preço">
+                                <i class="fas fa-tag"></i> Sem preço
+                            </button>
+                        {% endif %}
+                    </td>
+                    <td class="text-end" style="white-space:nowrap">
+                        <button class="btn-icon good" title="Entrada (compra)"
+                                onclick="preencherMovimento('{{ produto.id }}', 'entrada')"
+                                data-bs-toggle="modal" data-bs-target="#modalMovimento"><i class="fas fa-plus"></i></button>
+                        <button class="btn-icon danger" title="Saída (uso)"
+                                onclick="preencherMovimento('{{ produto.id }}', 'saida')"
+                                data-bs-toggle="modal" data-bs-target="#modalMovimento"><i class="fas fa-minus"></i></button>
+                        <button class="btn-icon" title="Editar" data-bs-toggle="modal" data-bs-target="#modalEditar{{ produto.id }}"><i class="fas fa-pen"></i></button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <i class="fas fa-boxes-stacked"></i>
+        <p>Ainda não há produtos.</p>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalAdicionarProduto"><i class="fas fa-plus"></i> Adicionar o primeiro</button>
+    </div>
+    {% endif %}
+</section>
+
+{% for produto in produtos %}
+<div class="modal fade" id="modalEditar{{ produto.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Editar {{ produto.nome }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+            </div>
+            <form action="{{ url_for('editar_produto', id=produto.id) }}" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Nome do produto</label>
+                        <input type="text" class="form-control" name="nome" value="{{ produto.nome }}" required>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Unidade</label>
+                            <select class="form-select" name="unidade">
+                                <option value="kg" {% if produto.unidade == 'kg' %}selected{% endif %}>Quilogramas (kg)</option>
+                                <option value="L" {% if produto.unidade == 'L' %}selected{% endif %}>Litros (L)</option>
+                                <option value="un" {% if produto.unidade == 'un' %}selected{% endif %}>Unidades (un)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Stock mínimo</label>
+                            <input type="number" step="0.01" class="form-control" name="quantidade_minima" value="{{ produto.quantidade_minima }}">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Tipo de embalagem</label>
+                            <input type="text" class="form-control" name="tipo_embalagem" value="{{ produto.tipo_embalagem or '' }}">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Capacidade</label>
+                            <input type="number" step="0.01" class="form-control" name="capacidade_embalagem" value="{{ produto.capacidade_embalagem }}">
+                        </div>
+                    </div>
+                    <div class="mb-1">
+                        <label class="form-label">Preço por {{ (produto.tipo_embalagem or 'embalagem')|lower }}</label>
+                        <div class="input-group">
+                            <input type="text" inputmode="decimal" class="form-control" name="preco_embalagem"
+                                   value="{{ ('%.2f'|format(produto.preco_embalagem))|replace('.', ',') if produto.tem_preco else '' }}" placeholder="Ex: 42,50">
+                            <span class="input-group-text">€</span>
+                        </div>
+                        <div class="form-text">Quanto custa cada embalagem. Serve para calcular o valor do stock.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <a href="{{ url_for('eliminar_produto', id=produto.id) }}" class="btn btn-outline text-danger me-auto" onclick="return confirm('Eliminar {{ produto.nome }} e todo o histórico? Isto não pode ser desfeito.')"><i class="fas fa-trash-can"></i> Eliminar</a>
+                    <button type="button" class="btn btn-outline" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+<!-- Modal Adicionar Produto -->
+<div class="modal fade" id="modalAdicionarProduto" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Novo Produto</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ url_for('adicionar_produto') }}" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Nome do Produto</label>
+                        <input type="text" class="form-control" name="nome" placeholder="Ex: Nitrato de Cálcio" required>
+                        <div class="form-text">Não utilize nomes repetidos.</div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Unidade</label>
+                            <select class="form-select" name="unidade" required>
+                                <option value="kg">Quilogramas (kg)</option>
+                                <option value="L">Litros (L)</option>
+                                <option value="un">Unidades (un)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Stock Mínimo (Alerta)</label>
+                            <input type="number" step="0.01" class="form-control" name="quantidade_minima" placeholder="Qtd p/ 1 aplicação">
+                        </div>
+                    </div>
+
+                    <hr>
+                    <h6 class="mb-3"><i class="fas fa-box-open"></i> Configuração da Embalagem</h6>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Tipo de Embalagem</label>
+                            <input type="text" class="form-control" name="tipo_embalagem" placeholder="Ex: Saco, Pote">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Capacidade por Embalagem</label>
+                            <input type="number" step="0.01" class="form-control" name="capacidade_embalagem" value="1" required>
+                            <div class="form-text">Quanto leva cada saco/pote?</div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Preço por embalagem</label>
+                        <div class="input-group">
+                            <input type="text" inputmode="decimal" class="form-control" name="preco_embalagem" placeholder="Ex: 42,50 (opcional)">
+                            <span class="input-group-text">€</span>
+                        </div>
+                        <div class="form-text">Serve para calcular quanto vale o stock.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Stock Inicial (nº de embalagens)</label>
+                        <input type="number" step="0.01" class="form-control" name="num_embalagens_inicial" value="1">
+                        <div class="form-text">O sistema calculará o total automaticamente.</div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Adicionar Produto</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Movimento -->
+<div class="modal fade" id="modalMovimento" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Registar Movimento</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form action="{{ url_for('movimento_stock') }}" method="POST">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Produto</label>
+                        <select class="form-select" name="produto_id" id="selectProdutoMovimento" required onchange="atualizarInfoProduto(this)">
+                            <option value="">Selecione...</option>
+                            {% for p in produtos %}
+                            <option value="{{ p.id }}" 
+                                    data-unidade="{{ p.unidade }}"
+                                    data-tipo-emb="{{ p.tipo_embalagem or 'Embalagem' }}"
+                                    data-cap-emb="{{ p.capacidade_embalagem }}">
+                                {{ p.nome }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Tipo de Movimento</label>
+                            <div class="btn-group w-100" role="group">
+                                <input type="radio" class="btn-check" name="tipo" id="tipoEntrada" value="entrada" autocomplete="off">
+                                <label class="btn btn-outline-success" for="tipoEntrada"><i class="fas fa-plus"></i> Entrada</label>
+
+                                <input type="radio" class="btn-check" name="tipo" id="tipoSaida" value="saida" autocomplete="off" checked>
+                                <label class="btn btn-outline-danger" for="tipoSaida"><i class="fas fa-minus"></i> Saída</label>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Data</label>
+                            <input type="date" class="form-control" name="data" value="{{ request.args.get('data', '') }}">
+                        </div>
+                    </div>
+
+                    <div class="mb-3 bg-light p-3 rounded">
+                        <label class="form-label fw-bold">Quantidade</label>
+                        
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="radio" name="modo_entrada" id="modoEmbalagem" value="embalagem" checked>
+                            <label class="form-check-label" for="modoEmbalagem">
+                                Por <span id="labelTipoEmbalagem">Embalagens</span> (<span id="labelCapacidade">?</span> <span class="labelUnidade">kg</span> cada)
+                            </label>
+                        </div>
+                        <div class="form-check mb-3">
+                            <input class="form-check-input" type="radio" name="modo_entrada" id="modoUnidade" value="unidade">
+                            <label class="form-check-label" for="modoUnidade">
+                                Por Unidade Base (<span class="labelUnidade">kg</span> diretos)
+                            </label>
+                        </div>
+
+                        <div class="input-group">
+                            <input type="number" step="0.01" class="form-control form-control-lg" name="quantidade" required placeholder="0.00">
+                            <span class="input-group-text" id="labelInputUnidade">Emb.</span>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Observação</label>
+                        <input type="text" class="form-control" name="observacao" placeholder="Ex: Compra Agriloja / Tratamento Vinha">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Registar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Filtro de pesquisa
+    document.getElementById('searchProduct')?.addEventListener('keyup', function(e) {
+        const term = e.target.value.toLowerCase();
+        document.querySelectorAll('.product-row').forEach(row => {
+            const text = row.textContent.toLowerCase();
+            row.style.display = text.includes(term) ? '' : 'none';
+        });
+    });
+
+    function preencherMovimento(id, tipo) {
+        const select = document.getElementById('selectProdutoMovimento');
+        select.value = id;
+        atualizarInfoProduto(select);
+
+        // Selecionar o tipo correto (entrada ou saida)
+        if (tipo === 'entrada') {
+            document.getElementById('tipoEntrada').checked = true;
+        } else if (tipo === 'saida') {
+            document.getElementById('tipoSaida').checked = true;
+        }
+    }
+
+    function atualizarInfoProduto(select) {
+        const option = select.options[select.selectedIndex];
+        if (!option.value) return;
+
+        const unidade = option.dataset.unidade;
+        const tipoEmb = option.dataset.tipoEmb;
+        const capEmb = option.dataset.capEmb;
+
+        // Atualizar labels
+        document.querySelectorAll('.labelUnidade').forEach(el => el.textContent = unidade);
+        document.getElementById('labelTipoEmbalagem').textContent = tipoEmb;
+        document.getElementById('labelCapacidade').textContent = capEmb;
+        
+        atualizarLabelInput();
+    }
+
+    function atualizarLabelInput() {
+        const modo = document.querySelector('input[name="modo_entrada"]:checked').value;
+        const select = document.getElementById('selectProdutoMovimento');
+        const option = select.options[select.selectedIndex];
+        
+        const label = document.getElementById('labelInputUnidade');
+        
+        if (modo === 'embalagem') {
+            label.textContent = option.dataset.tipoEmb || 'Emb.';
+        } else {
+            label.textContent = option.dataset.unidade || 'Un.';
+        }
+    }
+
+    // Listener para mudança de modo
+    document.querySelectorAll('input[name="modo_entrada"]').forEach(radio => {
+        radio.addEventListener('change', atualizarLabelInput);
+    });
+
+    // Inicializar data de hoje
+    document.querySelector('input[name="data"]').valueAsDate = new Date();
+</script>
+{% endblock %}

@@ -1,0 +1,28 @@
+# Segredos e dados reais (nunca publicar)
+.env
+*.db
+*.sqlite
+*.sqlite3
+certificados/
+*.key
+*.pem
+*.crt
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# PyInstaller
+build/
+dist/
+*.spec
+
+# Sistema / editores
+.DS_Store
+.claude/
+.vscode/
+.idea/
+.windsurf/

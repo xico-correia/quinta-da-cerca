@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Pagamentos · Quinta da Cerca{% endblock %}
+{% block content %}
+  {% set max_mes = (gastos_mensais|map(attribute='valor')|max) or 1 %}
+  {% set meses_com_valor = gastos_mensais|selectattr('valor', 'gt', 0)|list %}
+
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Pagamentos</div>
+      <h1 class="page-title">{{ total_geral_ano|eur }} em {{ ano_selecionado }}</h1>
+      <p class="page-sub">
+        {{ totais_por_pessoa|length }} pessoa{{ 's' if totais_por_pessoa|length != 1 }} ·
+        {{ registros|length }} registos ·
+        tarifa de {% if ano_selecionado >= 2026 %}5,00{% else %}4,50{% endif %} €/hora
+      </p>
+    </div>
+    <form class="page-actions" method="GET" action="{{ url_for('calcular_pagamentos') }}">
+      <label for="ano" class="muted small">Ano</label>
+      <select name="ano" id="ano" class="form-select w-auto" onchange="this.form.submit()">
+        {% for ano in anos_disponiveis %}
+          <option value="{{ ano }}" {% if ano == ano_selecionado %}selected{% endif %}>{{ ano }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <section class="panel mb-section">
+    <div class="panel-head">
+      <h2 class="panel-title"><i class="fas fa-chart-column"></i> Gasto por mês</h2>
+      {% if meses_com_valor %}
+        <span class="muted small">Média {{ (total_geral_ano / meses_com_valor|length)|eur }} por mês com trabalho</span>
+      {% endif %}
+    </div>
+    <div class="panel-body">
+      <div class="bars">
+        {% for item in gastos_mensais %}
+          <div class="bar" title="{{ item.mes }}: {{ item.valor|eur }}">
+            {% if item.valor > 0 %}<span class="bar-val">{{ item.valor|round|int }} €</span>{% endif %}
+            <div class="bar-fill {% if item.valor == 0 %}is-zero{% endif %}" style="height: {{ (item.valor / max_mes * 100)|round(1) if item.valor > 0 else 1 }}%"></div>
+            <span class="bar-label">{{ item.mes[:3] }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  <section class="mb-section">
+    <h2 class="panel-title mb-3"><i class="fas fa-users"></i> Por pessoa</h2>
+    {% if totais_por_pessoa %}
+      <div class="grid grid-cards">
+        {% for nome, total in totais_por_pessoa|dictsort(by='value', reverse=true) %}
+          <div class="person-card">
+            <div class="avatar">{{ nome|iniciais }}</div>
+            <div class="flex-grow-1" style="min-width:0">
+              <div class="list-title">{{ nome }}</div>
+              <div class="amount">{{ total|eur }}</div>
+              <div class="share"><span style="width: {{ (total / total_geral_ano * 100)|round(1) if total_geral_ano else 0 }}%"></span></div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="panel"><div class="empty-state"><i class="fas fa-euro-sign"></i><p>Sem registos em {{ ano_selecionado }}.</p></div></div>
+    {% endif %}
+  </section>
+
+  {% if registros %}
+  <section class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title"><i class="fas fa-list"></i> Todos os registos de {{ ano_selecionado }}</h2>
+      <div class="search">
+        <i class="fas fa-magnifying-glass"></i>
+        <input type="text" id="filtroRegistos" class="form-control" placeholder="Filtrar por nome…">
+      </div>
+    </div>
+    <div class="table-responsive table-scroll">
+      <table class="table table-hover">
+        <thead>
+          <tr><th>Nome</th><th>Data</th><th class="text-end">Tempo</th><th class="text-end">Valor</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for registro in registros %}
+            <tr class="linha-registo">
+              <td class="fw-semibold">{{ registro.nome }}</td>
+              <td>{{ registro.data.strftime('%d/%m/%Y') }}</td>
+              <td class="text-end">{{ registro.tempo_total_horas()|hm }}</td>
+              <td class="text-end fw-semibold">{{ registro.valor_ganho()|eur }}</td>
+              <td class="text-end">
+                <form method="POST" action="{{ url_for('excluir', id=registro.id) }}">
+                  <button type="submit" class="btn-icon danger" title="Apagar registo"
+                          onclick="return confirm('Apagar o registo de {{ registro.nome }} em {{ registro.data.strftime('%d/%m/%Y') }}?')">
+                    <i class="fas fa-trash-can"></i>
+                  </button>
+                </form>
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const filtro = document.getElementById('filtroRegistos');
+  if (filtro) filtro.addEventListener('input', e => {
+    const t = e.target.value.toLowerCase();
+    document.querySelectorAll('.linha-registo').forEach(r => {
+      r.style.display = r.cells[0].textContent.toLowerCase().includes(t) ? '' : 'none';
+    });
+  });
+</script>
+{% endblock %}

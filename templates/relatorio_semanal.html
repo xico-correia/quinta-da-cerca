@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Semana · Quinta da Cerca{% endblock %}
+{% block content %}
+  {% set total_geral = totais_semana.values()|sum %}
+  {% set n_pagos = namespace(v=0) %}
+  {% for nome in totais_semana %}{% if pagamentos.get(nome) and pagamentos.get(nome).pago %}{% set n_pagos.v = n_pagos.v + 1 %}{% endif %}{% endfor %}
+
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Relatório semanal</div>
+      <h1 class="page-title">{{ inicio_semana|dia_curto }} – {{ fim_semana|dia_curto }} {{ fim_semana.year }}</h1>
+      {% if dados_semana %}
+        <p class="page-sub">{{ total_geral|eur }} · {{ totais_semana|length }} pessoa{{ 's' if totais_semana|length != 1 }} · {{ n_pagos.v }} de {{ totais_semana|length }} pago{{ 's' if totais_semana|length != 1 }}</p>
+      {% endif %}
+    </div>
+    <div class="page-actions">
+      <div class="week-nav">
+        <a href="{{ url_for('relatorio_semanal', data=semana_anterior) }}" title="Semana anterior"><i class="fas fa-chevron-left"></i></a>
+        <span>Semana</span>
+        <a href="{{ url_for('relatorio_semanal', data=proxima_semana) }}" title="Próxima semana"><i class="fas fa-chevron-right"></i></a>
+      </div>
+      <a href="{{ url_for('relatorio_semanal') }}" class="btn btn-outline">Hoje</a>
+      {% if dados_semana %}
+        <a href="{{ url_for('exportar_pdf', data=inicio_semana) }}" class="btn btn-primary" target="_blank"><i class="fas fa-file-pdf"></i> PDF</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <section class="panel">
+    {% if dados_semana %}
+      <div class="table-responsive">
+        <table class="table table-hover">
+          <thead>
+            <tr>
+              <th>Nome</th>
+              {% for dia in dias_semana %}<th class="text-end">{{ dia[:3] }}</th>{% endfor %}
+              <th class="text-end">Total</th>
+              <th class="text-end">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for nome, dias in dados_semana.items() %}
+              {% set pago = pagamentos.get(nome) and pagamentos.get(nome).pago %}
+              <tr>
+                <td>
+                  <a class="d-flex align-items-center gap-2 text-decoration-none text-reset" href="{{ url_for('relatorio_semanal_individual', nome=nome, data=inicio_semana) }}">
+                    <span class="avatar" style="width:30px;height:30px;font-size:.75rem">{{ nome|iniciais }}</span>
+                    <span class="fw-semibold">{{ nome }}</span>
+                  </a>
+                </td>
+                {% for dia in dias_semana %}
+                  <td class="text-end {% if dias[dia] == 0 %}empty{% endif %}">{% if dias[dia] > 0 %}{{ dias[dia]|eur }}{% else %}–{% endif %}</td>
+                {% endfor %}
+                <td class="text-end fw-bold">{{ totais_semana[nome]|eur }}</td>
+                <td class="text-end">
+                  <form method="POST" action="{{ url_for('marcar_pagamento') }}">
+                    <input type="hidden" name="nome" value="{{ nome }}">
+                    <input type="hidden" name="semana_inicio" value="{{ inicio_semana }}">
+                    <input type="hidden" name="semana_fim" value="{{ fim_semana }}">
+                    <input type="hidden" name="valor" value="{{ totais_semana[nome] }}">
+                    <input type="hidden" name="redirect_url" value="{{ request.path }}?data={{ inicio_semana }}">
+                    {% if pago %}
+                      <button type="submit" name="acao" value="desmarcar" class="pill pill-ok border-0" title="Clicar para desmarcar">
+                        <i class="fas fa-check"></i> Pago
+                      </button>
+                    {% else %}
+                      <button type="submit" name="acao" value="marcar" class="btn btn-sm btn-outline" title="Marcar como pago">
+                        Marcar pago
+                      </button>
+                    {% endif %}
+                  </form>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              {% for dia in dias_semana %}
+                {% set total_dia = namespace(value=0) %}
+                {% for nome, dias in dados_semana.items() %}{% set total_dia.value = total_dia.value + dias[dia] %}{% endfor %}
+                <td class="text-end">{% if total_dia.value > 0 %}{{ total_dia.value|eur }}{% else %}–{% endif %}</td>
+              {% endfor %}
+              <td class="text-end">{{ total_geral|eur }}</td>
+              <td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <i class="fas fa-calendar"></i>
+        <p>Sem registos nesta semana.</p>
+        <a class="btn btn-outline" href="{{ url_for('relatorio_semanal', data=semana_anterior) }}"><i class="fas fa-chevron-left"></i> Semana anterior</a>
+        <a class="btn btn-primary" href="{{ url_for('registrar_horas') }}"><i class="fas fa-plus"></i> Registar horas</a>
+      </div>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ nome }} · Quinta da Cerca{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div class="d-flex align-items-center gap-3">
+      <div class="avatar" style="width:52px;height:52px;font-size:1.1rem">{{ nome|iniciais }}</div>
+      <div>
+        <div class="eyebrow">Semana de {{ inicio_semana|dia_curto }} a {{ fim_semana|dia_curto }}</div>
+        <h1 class="page-title">{{ nome }}</h1>
+      </div>
+    </div>
+    <div class="page-actions">
+      <a href="{{ url_for('relatorio_semanal', data=inicio_semana) }}" class="btn btn-outline"><i class="fas fa-arrow-left"></i> Voltar à semana</a>
+    </div>
+  </div>
+
+  <section class="panel" style="max-width: 640px">
+    {% if registros %}
+      <ul class="list">
+        {% for registro in registros|sort(attribute='data') %}
+          <li class="list-row">
+            <div class="list-main">
+              <div class="list-title">{{ registro.data.strftime('%d/%m/%Y') }}</div>
+              <div class="list-sub">{{ registro.tempo_total_horas()|hm }}</div>
+            </div>
+            <div class="list-end">{{ registro.valor_ganho()|eur }}</div>
+          </li>
+        {% endfor %}
+      </ul>
+      <div class="panel-foot d-flex justify-content-between fw-semibold">
+        {% set h = namespace(v=0) %}{% for r in registros %}{% set h.v = h.v + r.tempo_total_horas() %}{% endfor %}
+        <span>Total · {{ h.v|hm }}</span>
+        <span>{{ totais|eur }}</span>
+      </div>
+    {% else %}
+      <div class="empty-state"><i class="fas fa-calendar"></i><p>Sem registos nesta semana.</p></div>
+    {% endif %}
+  </section>
+{% endblock %}

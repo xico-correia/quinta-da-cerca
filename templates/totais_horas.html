@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}Totais · Quinta da Cerca{% endblock %}
+{% block content %}
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Desde o início</div>
+      <h1 class="page-title">Totais por pessoa</h1>
+      <p class="page-sub">{{ resultado|length }} pessoas · clica numa linha para ver o histórico por ano.</p>
+    </div>
+  </div>
+
+  <section class="panel mb-section">
+    <div class="panel-head"><h2 class="panel-title"><i class="fas fa-chart-bar"></i> Horas trabalhadas</h2></div>
+    <div class="panel-body" style="height: 300px">
+      <canvas id="hoursChart"></canvas>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 class="panel-title"><i class="fas fa-list"></i> Detalhe</h2>
+      <div class="search">
+        <i class="fas fa-magnifying-glass"></i>
+        <input type="text" id="searchInput" class="form-control" placeholder="Pesquisar nome…">
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover" id="hoursTable">
+        <thead>
+          <tr>
+            <th style="width: 44px"></th>
+            <th role="button" onclick="sortTable(1)">Nome <i class="fas fa-sort ms-1"></i></th>
+            <th class="text-end" role="button" onclick="sortTable(2)">Horas <i class="fas fa-sort ms-1"></i></th>
+            <th class="text-end">Total ganho</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pessoa in resultado %}
+          {% set horas_total = pessoa.anos | map(attribute='horas_decimais') | sum %}
+          <tr class="person-row" role="button" data-bs-toggle="collapse" data-bs-target="#details-{{ loop.index }}" aria-expanded="false">
+            <td class="text-center"><i class="fas fa-chevron-right muted toggle-icon"></i></td>
+            <td>
+              <div class="d-flex align-items-center gap-2">
+                <span class="avatar" style="width:30px;height:30px;font-size:.75rem">{{ pessoa.nome|iniciais }}</span>
+                <span class="fw-semibold person-name">{{ pessoa.nome }}</span>
+              </div>
+            </td>
+            <td class="text-end" data-hours="{{ horas_total }}">{{ horas_total|hm }}</td>
+            <td class="text-end fw-bold">{{ pessoa.anos | map(attribute='valor_num') | sum | eur }}</td>
+          </tr>
+          <tr class="collapse detail-row" id="details-{{ loop.index }}">
+            <td></td>
+            <td colspan="3" class="pt-0">
+              <div class="d-flex flex-wrap gap-2 pb-2">
+                {% for ano in pessoa.anos %}
+                  <div class="pill pill-neutral" style="padding:6px 12px">
+                    <strong>{{ ano.ano }}</strong>
+                    <span>{{ ano.horas_decimais|hm }}</span>
+                    <span class="muted">·</span>
+                    <span>{{ ano.valor_num|eur }}</span>
+                  </div>
+                {% endfor %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script id="chartData" type="application/json">
+    {{ {'labels': resultado|map(attribute='nome')|list, 'values': resultado|map(attribute='horas_total')|list}|tojson }}
+  </script>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const d = JSON.parse(document.getElementById('chartData').textContent);
+    const pares = d.labels.map((l, i) => [l, d.values[i]]).sort((a, b) => b[1] - a[1]);
+    Chart.defaults.font.family = 'Inter, system-ui, sans-serif';
+    Chart.defaults.color = '#6f776c';
+    new Chart(document.getElementById('hoursChart'), {
+      type: 'bar',
+      data: {
+        labels: pares.map(p => p[0]),
+        datasets: [{
+          data: pares.map(p => Math.round(p[1] * 10) / 10),
+          backgroundColor: '#2e6a3c',
+          hoverBackgroundColor: '#b8264a',
+          borderRadius: 6,
+          maxBarThickness: 40
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { callbacks: { label: c => ' ' + c.parsed.y.toLocaleString('pt-PT') + ' h' } }
+        },
+        scales: {
+          y: { beginAtZero: true, grid: { color: '#eee9de' }, border: { display: false } },
+          x: { grid: { display: false }, border: { display: false } }
+        }
+      }
+    });
+
+    // Pesquisa
+    document.getElementById('searchInput').addEventListener('input', function (e) {
+      const term = e.target.value.toLowerCase();
+      document.querySelectorAll('.person-row').forEach(row => {
+        const show = row.querySelector('.person-name').textContent.toLowerCase().includes(term);
+        row.style.display = show ? '' : 'none';
+        const det = document.querySelector(row.dataset.bsTarget);
+        if (!show && det.classList.contains('show')) bootstrap.Collapse.getOrCreateInstance(det).hide();
+      });
+    });
+
+    // Seta abre/fecha
+    document.querySelectorAll('.detail-row').forEach(el => {
+      el.addEventListener('show.bs.collapse', e => document.querySelector(`[data-bs-target="#${e.target.id}"] .toggle-icon`).classList.replace('fa-chevron-right', 'fa-chevron-down'));
+      el.addEventListener('hide.bs.collapse', e => document.querySelector(`[data-bs-target="#${e.target.id}"] .toggle-icon`).classList.replace('fa-chevron-down', 'fa-chevron-right'));
+    });
+  });
+
+  // Ordenação
+  let currentSort = { column: null, direction: 'asc' };
+  function sortTable(n) {
+    const tbody = document.querySelector('#hoursTable tbody');
+    const rows = Array.from(tbody.querySelectorAll('.person-row'));
+    currentSort.direction = (currentSort.column === n && currentSort.direction === 'asc') ? 'desc' : 'asc';
+    currentSort.column = n;
+    const val = r => n === 1 ? r.querySelector('.person-name').textContent.toLowerCase() : parseFloat(r.querySelector('[data-hours]').dataset.hours);
+    rows.sort((a, b) => (val(a) < val(b) ? -1 : val(a) > val(b) ? 1 : 0) * (currentSort.direction === 'asc' ? 1 : -1));
+    rows.forEach(r => { tbody.appendChild(r); tbody.appendChild(document.querySelector(r.dataset.bsTarget)); });
+    document.querySelectorAll('#hoursTable th i').forEach(i => i.className = 'fas fa-sort ms-1');
+    document.querySelectorAll('#hoursTable th')[n].querySelector('i').className = `fas fa-sort-${currentSort.direction === 'asc' ? 'up' : 'down'} ms-1`;
+  }
+</script>
+{% endblock %}
